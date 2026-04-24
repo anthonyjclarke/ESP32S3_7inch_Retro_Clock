@@ -81,6 +81,33 @@ Vertical:
   rows 27–31  date   (60px physical, 3×5 bitmap font)
 ```
 
+## Classic Mode Animation Architecture
+
+Each of the 6 digits has its own `morphStep[i]` counter (0 → `MORPH_STEPS`). Advancement
+is **time-based and decoupled from the 33ms render rate**; two independent timers control
+how fast each group advances:
+
+| Group        | Digits | Step interval       | Total duration          |
+|:-------------|:-------|:--------------------|:------------------------|
+| SS (seconds) | 4, 5   | 50ms fixed          | 1000ms (fits in 1 tick) |
+| HH/MM        | 0–3    | 50ms × `morphSpeed` | `morphSpeed` seconds    |
+
+- `morphSpeed` slider (1–50) controls HH/MM duration only. At default `morphSpeed = 2`,
+  hours and minutes take **2 seconds** to morph; at `morphSpeed = 5` they take 5 seconds.
+- SS is locked at 1000ms so it always completes before the next second arrives regardless
+  of the slider position.
+- Only the digit(s) that actually changed have their counter reset; a seconds tick never
+  interrupts an in-progress hours or minutes animation.
+- `drawFrame()` is a pure renderer — it reads `morphStep[pos]` and draws; it does not
+  advance any counter. Counters advance in `loop()` via the two timers above.
+
+## Tetris Mode Animation Architecture
+
+Blocks fall at a controlled rate of one LED row per `TETRIS_ANIM_STEP_MS` (80ms), giving
+~12fps per step. A full digit rebuild takes 4–6 seconds. When animation completes the
+display redraws every `TETRIS_IDLE_REFRESH_MS` (2000ms) to stay live. Both constants are
+in `config.h`.
+
 ## Known Issues / Hardware Quirks
 
 - Backlight is on/off only — `cfg.brightness` > 0 turns it on, 0 turns it off. No dimming.
@@ -97,4 +124,4 @@ Vertical:
 
 ## Source Project
 
-Ported from `ESP32_Touchdown_Retro_Clock` (v2.6.0). Hardware layer: LovyanGFX replaces TFT_eSPI, Wire-based CH422G driver replaces ledc backlight, Wire-based GT911 driver replaces FT6206. Classic mode drawing has been significantly redesigned: status bar removed, 7-segment digits constrained to rows 0–23, retro 3×5 date added to all three modes' matrix bottom rows (rows 27–31), colon spacing made fully symmetric. NTP, OTA, WebServer, and Remix/Tetris drawing code is substantially unchanged from the source project.
+Ported from `ESP32_Touchdown_Retro_Clock` (v2.6.0). Hardware layer: LovyanGFX replaces TFT_eSPI, Wire-based CH422G driver replaces ledc backlight, Wire-based GT911 driver replaces FT6206. Classic mode drawing has been significantly redesigned: status bar removed, 7-segment digits constrained to rows 0–23, retro 3×5 date added to all three modes' matrix bottom rows (rows 27–31), colon spacing made fully symmetric, and morph animation rearchitected with per-digit step counters and time-based advancement. Tetris animation rate fixed (was 30fps, now 80ms/step). NTP, OTA, WebServer, and Remix drawing code is substantially unchanged from the source project.

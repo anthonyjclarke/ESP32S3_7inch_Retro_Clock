@@ -1,5 +1,56 @@
 # Changelog
 
+## [1.1.2] 2026-04-24
+
+### Fixed
+- Classic mode: global `morphStep` was reset on every second tick (SS changes every
+  second), constantly interrupting any in-progress HH/MM morph before it could be seen.
+  Replaced with `morphStep[6]` per-digit counters — only the digit that actually changed
+  gets its counter reset; all other in-progress morphs continue uninterrupted.
+- Classic mode: morph step advancement was coupled to the 33ms render rate (one step
+  per frame), making animation duration unpredictable and dependent on frame timing.
+  Replaced with two independent time-based timers:
+  - SS digits (4-5): advances every 50ms → 20 steps = 1000ms, always completes within
+    one second before the next tick.
+  - HH/MM digits (0-3): advances every `50 × morphSpeed` ms → at default morphSpeed=2
+    each digit takes 2000ms, giving a clearly appreciable animation.
+- Classic mode: removed `prevT` global (was only used as a changed-digit flag; per-digit
+  morphStep counters replace it cleanly). Removed `effectiveMorphSteps` normalization
+  from `drawFrame()` — step values now live natively in [0, MORPH_STEPS].
+- Morphing slider (1–50): now directly controls HH/MM animation duration in seconds
+  (`50ms × morphSpeed × 20 steps`). SS is intentionally unaffected — it is locked to
+  1000ms so it always completes between ticks regardless of slider position.
+
+### Changed
+- Default `morphSpeed` 3 → 2 (HH/MM morph takes 2s at default; SS stays at 1s)
+
+## [1.1.1] 2026-04-24
+
+### Fixed
+- Classic mode: morphSpeed slider now actually controls animation duration.
+  Root cause: `step` passed to the morph interpolator was clamped directly
+  from `morphStep` with no normalization — animation always completed in 20
+  frames regardless of slider value. Fix: normalize
+  `step = (morphStep × MORPH_STEPS) / effectiveMorphSteps` so the full
+  interpolation curve is stretched over `morphSpeed × MORPH_STEPS` frames.
+- Classic mode: main-loop needsUpdate gate changed from `morphStep < MORPH_STEPS`
+  to `morphStep < MORPH_STEPS * cfg.morphSpeed` — previously the render loop
+  stopped driving frames after 20 ticks, cutting the animation short regardless
+  of morphSpeed.
+- Tetris mode: blocks were falling at 30fps (one LED row per 33ms frame) because
+  `modeNeedsAnimation()` returned `isAnimating()` which is true the whole
+  animation, triggering `needsUpdate` every loop. Replaced with a dedicated
+  `TETRIS_ANIM_STEP_MS = 80` timer so each block falls one row per 80ms (~12 fps
+  per step); full digit animation takes ~4-6 seconds — visually readable.
+- Tetris mode: separated idle-refresh timer (`TETRIS_IDLE_REFRESH_MS = 2000`) from
+  animation-step timer; removed now-unused `modeNeedsAnimation()` helper.
+
+### Changed
+- Default `morphSpeed` raised from 1 → 3 (60 frames ≈ 2 s per digit transition)
+  so the morphing effect is visible without adjusting the slider on first boot.
+- `TETRIS_ANIMATION_SPEED` replaced by `TETRIS_ANIM_STEP_MS` (80 ms) and
+  `TETRIS_IDLE_REFRESH_MS` (2000 ms) in config.h.
+
 ## [1.1.0] 2026-04-24
 
 ### Added

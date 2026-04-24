@@ -10,7 +10,7 @@
 // -----------------------------
 
 // ===== FIRMWARE VERSION =====
-#define FIRMWARE_VERSION "1.1.0"
+#define FIRMWARE_VERSION "1.1.2"
 
 // ===== LED MATRIX PANEL EMULATION =====
 #ifndef LED_MATRIX_W
@@ -110,11 +110,22 @@
 #define HTTP_PORT 80
 
 // ===== RENDER =====
-#define FRAME_MS    33    // ~30 FPS
-#define MORPH_STEPS 20    // frames for Classic morph transitions
+#define FRAME_MS    33    // ~30 FPS render rate
 
-// Tetris animation speed (ms between frames)
-#define TETRIS_ANIMATION_SPEED 1800
+// Classic mode morph animation
+// MORPH_STEPS: interpolation resolution (0→MORPH_STEPS). Higher = smoother curve.
+// Step timing is time-based (not frame-based) via two independent timers:
+//   SS digits (4-5): fixed 50ms/step → 20 steps = 1000ms (always completes in 1 s)
+//   HH/MM digits (0-3): 50ms × morphSpeed per step → morphSpeed=2 gives 2000ms
+// morphSpeed range: 1–50 (1 = fastest, higher = slower HH/MM morph)
+#define MORPH_STEPS 20
+
+// Tetris animation timing
+// TETRIS_ANIM_STEP_MS: ms per animation tick — one LED row of fall per tick.
+//   Lower = faster falling blocks. 80ms ≈ 12fps per step, full digit ~4-6 s.
+// TETRIS_IDLE_REFRESH_MS: ms between redraws when animation is complete.
+#define TETRIS_ANIM_STEP_MS    80
+#define TETRIS_IDLE_REFRESH_MS 2000
 
 // Sensor update interval (ms) — unused while DISABLE_SENSORS is set
 #define SENSOR_UPDATE_INTERVAL 60000

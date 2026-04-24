@@ -39,18 +39,17 @@
  * - Emulates 64×32 RGB LED Matrix Panel (HUB75 style)
  *
  * DISPLAY MODES:
- * - Morphing (Classic) Mode: Large LED-style digits with smooth morphing animations
- *   - Based on Morphing Clock by Hari Wiguna (HariFun)
+ * - Morphing (Classic) Mode: HH:MM:SS with spawn-morph digit transitions (HariFun)
+ *   - Per-digit morphStep[6] counters — SS locked to 1000ms, HH/MM scale with morphSpeed
+ *   - Step advancement is time-based (50ms/step SS; 50ms×morphSpeed HH/MM), decoupled
+ *     from the 33ms render rate so animation duration is deterministic
  *   - GitHub: https://github.com/hwiguna/HariFun_166_Morphing_Clock
- *   - Adapted for RGB LED Matrix (HUB75) emulation
- * - Tetris Mode: Falling Tetris blocks build up the time display
- *   - Uses TetrisAnimation library by Tobias Blum (toblum)
+ * - Tetris Mode: Falling Tetris blocks build up the time display (HH:MM)
+ *   - Block fall rate: TETRIS_ANIM_STEP_MS (80ms/step); idle refresh: TETRIS_IDLE_REFRESH_MS
+ *   - Vendored TetrisAnimation (lib/TetrisAnimation) with debug Serial.println removed
  *   - GitHub: https://github.com/toblum/TetrisAnimation
- *   - Authentic multi-color Tetris blocks (RGB565 framebuffer)
- * - Morphing (Remix) Mode: Segment-based morphing with LED-style display
- *   - Based on MorphingClockRemix by lmirel
+ * - Morphing (Remix) Mode: Segment-based morphing with LED-style display (lmirel)
  *   - GitHub: https://github.com/lmirel/MorphingClockRemix
- *   - LED-style digit rendering with smooth segment transitions
  * - Auto-Rotation: Cycle through modes at configurable intervals
  *
  * DISPLAY LAYOUT:
@@ -475,7 +474,13 @@ MorphingDigit morphSecondTens, morphSecondUnits;
 unsigned long lastMorphUpdate = 0;  // Last morphing animation update time
 bool clockColon = true;              // Colon blink state
 unsigned long lastColonToggle = 0;   // Last colon toggle time
-unsigned long lastTetrisUpdate = 0;  // Last Tetris animation update time
+unsigned long lastTetrisUpdate = 0;      // Last Tetris animation step time
+unsigned long lastTetrisIdleRefresh = 0; // Last Tetris idle redraw time
+// Classic mode morph step advancement (time-based, decoupled from render rate)
+// SS (digits 4-5): fixed 50ms/step → 20 steps = 1000ms, always completes within 1 second
+// HH/MM (digits 0-3): 50ms × morphSpeed per step → scales with the slider
+unsigned long lastSecsMorphStep = 0;
+unsigned long lastHrMinMorphStep = 0;
 bool firstRender = true;             // Force initial render after boot
 
 // Forward declarations
@@ -807,7 +812,7 @@ static void loadConfig() {
   cfg.ledColor = prefs.getUInt("col", 0xFF0000);
   cfg.brightness = (uint8_t)prefs.getUChar("bl", 255);
   cfg.flipDisplay = prefs.getBool("flip", false);
-  cfg.morphSpeed = (uint8_t)prefs.getUChar("morph", 1);  // Default: 1x speed (20 frames)
+  cfg.morphSpeed = (uint8_t)prefs.getUChar("morph", 2);  // Default: SS=1s, HH/MM=2s
   cfg.useFahrenheit = prefs.getBool("useFahr", false);
   cfg.clockMode = (uint8_t)prefs.getUChar("clockMode", DEFAULT_CLOCK_MODE);
   cfg.autoRotate = prefs.getBool("autoRotate", DEFAULT_AUTO_ROTATE);
@@ -2427,9 +2432,11 @@ static void formatTimeHHMMSS(struct tm& ti, char* out, size_t n) {
 
 
 static uint32_t lastSecond = 0;
-static char prevT[7] = "------";
 static char currT[7] = "------";
-static int morphStep = MORPH_STEPS;
+// Per-digit morph progress. Each digit tracks its own 0→MORPH_STEPS counter so
+// a seconds tick never interrupts an in-progress hours/minutes morph.
+static int morphStep[6] = {MORPH_STEPS, MORPH_STEPS, MORPH_STEPS,
+                            MORPH_STEPS, MORPH_STEPS, MORPH_STEPS};
 static bool currIsPM = false;  // True 24h hour >= 12, set from ti.tm_hour
 
 /**
@@ -2471,13 +2478,18 @@ static bool updateClockLogic() {
   currIsPM = (ti.tm_hour >= 12);  // Always from 24h value, regardless of display format
 
   if (strncmp(t6, currT, 6) != 0) {
-    memcpy(prevT, currT, 7);
-    memcpy(currT, t6, 7);
-    morphStep = 0;
+    // Reset only the digits that actually changed — preserves in-progress
+    // morphs on hours/minutes when a seconds tick arrives.
+    for (int i = 0; i < 6; i++) {
+      if (t6[i] != currT[i]) {
+        currT[i] = t6[i];
+        morphStep[i] = 0;
+      }
+    }
     if (ti.tm_sec == 0) DBG("[TIME] %.2s:%.2s:%.2s\n", currT, currT+2, currT+4);
-    return true;  // Time changed, need redraw
+    return true;
   }
-  return true;  // Second changed (for morphing animation), need redraw
+  return false;
 }
 
 /**
@@ -2597,11 +2609,11 @@ static void drawFrame() {
     digitIdx(currT[4]), digitIdx(currT[5])
   };
 
-  int step = morphStep;
-  if (step > MORPH_STEPS) step = MORPH_STEPS;
-
+  // Each digit uses its own morphStep counter; step is already in [0, MORPH_STEPS].
+  // Advancement is handled in the main loop (time-based), not here.
   auto drawDigit = [&](int pos, int xx) {
-    if (currT[pos] != prevT[pos] && step < MORPH_STEPS) {
+    int step = morphStep[pos];
+    if (step < MORPH_STEPS) {
       drawSpawnMorphToTarget(DIGITS[c[pos]], step, xx, y0, digitW, digitAreaH);
     } else {
       drawBitmapSolid(DIGITS[c[pos]], xx, y0, digitW, 255, digitAreaH);
@@ -2629,10 +2641,6 @@ static void drawFrame() {
     drawText3x5(currDate, dateX, 27, dateColor);
   }
 
-  // Calculate effective morph steps based on morphSpeed multiplier (1-10)
-  // morphSpeed=1: 20 frames, morphSpeed=10: 200 frames
-  int effectiveMorphSteps = MORPH_STEPS * cfg.morphSpeed;
-  if (morphStep < effectiveMorphSteps) morphStep++;
 }
 
 /**
@@ -3074,17 +3082,6 @@ static void renderCurrentMode() {
       drawFrame();  // Fallback to 7-seg
       break;
   }
-}
-
-/**
- * Check if current mode needs continuous updates (for animations)
- * @return true if mode is animating and needs frequent updates
- */
-static bool modeNeedsAnimation() {
-  if (cfg.clockMode == CLOCK_MODE_TETRIS && tetrisClock) {
-    return tetrisClock->isAnimating();
-  }
-  return false;
 }
 
 // =========================
@@ -3843,17 +3840,32 @@ void loop() {
   }
 
   if (cfg.clockMode == CLOCK_MODE_7SEG) {
-    // Morphing mode: update on time change or during morph animation
-    needsUpdate = timeChanged || morphStep < MORPH_STEPS;
-  } else if (cfg.clockMode == CLOCK_MODE_TETRIS) {
-    // Tetris mode: update at controlled interval for visible block animation
-    if (timeChanged || modeNeedsAnimation()) {
-      needsUpdate = true;
+    // Advance morph steps on independent timers (decoupled from 33ms render rate).
+    // SS (digits 4-5): fixed 50ms/step — 20 steps = 1000ms, always fits within 1 s.
+    // HH/MM (digits 0-3): 50ms × morphSpeed — slider makes H/M morphs visibly slower.
+    if (now - lastSecsMorphStep >= 50UL) {
+      lastSecsMorphStep = now;
+      for (int i = 4; i < 6; i++) if (morphStep[i] < MORPH_STEPS) morphStep[i]++;
     }
-    // Also update at regular interval for animation frames (controlled by TETRIS_ANIMATION_SPEED)
-    if (now - lastTetrisUpdate >= TETRIS_ANIMATION_SPEED) {
+    unsigned long hrMinMs = 50UL * cfg.morphSpeed;
+    if (now - lastHrMinMorphStep >= hrMinMs) {
+      lastHrMinMorphStep = now;
+      for (int i = 0; i < 4; i++) if (morphStep[i] < MORPH_STEPS) morphStep[i]++;
+    }
+    bool anyMorphing = false;
+    for (int i = 0; i < 6; i++) if (morphStep[i] < MORPH_STEPS) { anyMorphing = true; break; }
+    needsUpdate = timeChanged || anyMorphing;
+  } else if (cfg.clockMode == CLOCK_MODE_TETRIS) {
+    if (timeChanged) needsUpdate = true;
+    // Advance animation one step at a controlled rate (one LED row per tick)
+    if (tetrisClock->isAnimating() && now - lastTetrisUpdate >= TETRIS_ANIM_STEP_MS) {
       needsUpdate = true;
       lastTetrisUpdate = now;
+    }
+    // Keep the static display alive when not animating
+    if (!tetrisClock->isAnimating() && now - lastTetrisIdleRefresh >= TETRIS_IDLE_REFRESH_MS) {
+      needsUpdate = true;
+      lastTetrisIdleRefresh = now;
     }
   } else if (cfg.clockMode == CLOCK_MODE_MORPH) {
     // Morphing Remix mode: update on time change or while any digit is morphing
