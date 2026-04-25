@@ -16,27 +16,45 @@ Refactored from [ESP32\_Touchdown\_Retro\_Clock](https://github.com/anthonyjclar
 
 ---
 
+## Screenshots
+
+### Clock Modes
+
+**Morphing Classic** — spawn-morph 7-segment digits with retro LED dot matrix style
+
+![Morphing Classic](images/Clock-Morphing-Classic.png)
+
+**Tetris** — falling Tetris blocks assemble into HH:MM digits
+
+![Tetris](images/Clock-Tetris.png)
+
+**Morphing Remix** — Bezier segment morphing, full 800×480 canvas
+
+![Morphing Remix](images/Clock-Morphing-Remix.png)
+
+---
+
 ## Hardware
 
 ### Waveshare ESP32-S3-Touch-LCD-7
 
-| Feature         | Detail                                                  |
-|:----------------|:--------------------------------------------------------|
-| Product         | ESP32-S3-Touch-LCD-7 (SKU 27078)                       |
-| MCU             | ESP32-S3N16R8 — Xtensa LX7 dual-core @ 240 MHz        |
-| Flash           | 16 MB                                                   |
-| PSRAM           | 8 MB OPI                                                |
-| Display         | 7" IPS, 800×480, 65K colours, 345 cd/m², 170° view     |
-| Display driver  | ST7262 — 16-bit RGB parallel (DE mode)                 |
-| Touch           | GT911 capacitive 5-point, tempered glass                |
-| Touch interface | I2C — GPIO 8/9, address 0x5D                           |
-| IO expander     | CH422G — backlight VP2, LCD\_RST VP3, TP\_RST VP1     |
-| WiFi            | 802.11 b/g/n 2.4 GHz, onboard antenna                 |
-| Bluetooth       | 5.0 LE                                                  |
-| USB             | Type-C full-speed (programming + power)                |
-| Other           | TF card slot, RS485, CAN, LiPo charging (PH2.0)       |
-| Power           | 5 V Type-C, ~450 mA typical                            |
-| Dimensions      | 192.96 × 110.76 mm                                     |
+| Feature         | Detail                                        |
+|:----------------|:----------------------------------------------|
+| Product         | ESP32-S3-Touch-LCD-7 (SKU 27078)              |
+| MCU             | ESP32-S3N16R8, Xtensa LX7 dual-core @ 240 MHz |
+| Flash           | 16 MB                                         |
+| PSRAM           | 8 MB OPI                                      |
+| Display         | 7" IPS, 800×480, 65K colours, 345 cd/m²       |
+| Display driver  | ST7262, 16-bit RGB parallel, DE mode          |
+| Touch           | GT911, 5-point capacitive, tempered glass     |
+| Touch interface | I2C, GPIO 8/9, address 0x5D                   |
+| IO expander     | CH422G — BL VP2, LCD_RST VP3, TP_RST VP1      |
+| WiFi            | 802.11 b/g/n 2.4 GHz, onboard antenna         |
+| Bluetooth       | 5.0 LE                                        |
+| USB             | Type-C full-speed (programming + power)       |
+| Other           | TF card, RS485, CAN, LiPo (PH2.0)             |
+| Power           | 5 V Type-C, ~450 mA typical                   |
+| Dimensions      | 192.96 × 110.76 mm                            |
 
 ---
 
@@ -44,7 +62,7 @@ Refactored from [ESP32\_Touchdown\_Retro\_Clock](https://github.com/anthonyjclar
 
 | Mode | Name               | Description                                          |
 |-----:|:-------------------|:-----------------------------------------------------|
-|    0 | Morphing (Classic) | HariFun spawn-morph 7-segment HH:MM:SS + retro date |
+|    0 | Morphing (Classic) | HariFun spawn-morph 7-segment HH:MM:SS + retro date  |
 |    1 | Tetris             | Falling Tetris blocks form HH:MM + retro date        |
 |    2 | Morphing (Remix)   | Bezier segment morphing, full 800×480, retro date    |
 
@@ -57,6 +75,10 @@ All modes render the date in the bottom rows of the virtual matrix (rows 27–31
 Connect to the device IP address in a browser. Configure timezone, NTP server, LED colour, brightness, clock mode, and more. A live display mirror shows the framebuffer in real time.
 
 **WiFi setup:** first boot creates AP `S3-RetroClock-Setup`.
+
+![Web UI — Clock Settings](images/WebUI-1.png)
+
+![Web UI — System Settings](images/WebUI-2.png)
 
 ---
 
